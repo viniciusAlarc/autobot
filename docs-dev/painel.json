@@ -1,0 +1,23 @@
+{
+  "plano": {
+    "nome": "Roadmap Autobot · Fases 0–7",
+    "doc": "docs-dev/a-codar/01-plano-autobot.md",
+    "fases": [
+      { "nome": "Fase 0 · Fundação e Docker", "estado": "andamento" },
+      { "nome": "Fase 1 · Bots, chat e custos", "estado": "a fazer" },
+      { "nome": "Fase 2 · Sandbox e Computer Use", "estado": "a fazer" },
+      { "nome": "Fase 3 · Permissões e Takeover", "estado": "a fazer" },
+      { "nome": "Fase 4 · Salas multi-bot", "estado": "a fazer" },
+      { "nome": "Fase 5 · Rotinas e MCP", "estado": "a fazer" },
+      { "nome": "Fase 6 · Teach-a-Task", "estado": "a fazer" },
+      { "nome": "Fase 7 · Pages e VPS", "estado": "a fazer" }
+    ]
+  },
+  "entregas": [
+    {
+      "data": "2026-12-01",
+      "o_que": "Fase 0 montada: monorepo, Docker Compose (Postgres+pgvector, Redis, FastAPI, React/Vite) e tela de status",
+      "como": "docker-compose.yml, backend/app/api/health.py, frontend/src/App.tsx, docs-dev/a-codar/01-plano-autobot.md"
+    }
+  ]
+}
