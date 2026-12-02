@@ -17,7 +17,14 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_default_model: str = "gemini-3.8-flash"
+    gemini_embedding_model: str = "gemini-embedding-001"
     gemini_daily_budget_usd: float = 5.0
+    gemini_default_max_steps: int = 10
+    default_workspace_id: str = "default"
+
+    sandbox_image: str = "autobot-sandbox:latest"
+    sandbox_network: str = "autobot_net"
+    sandbox_mem_limit: str = "1536m"
 
     postgres_db: str = "autobot"
     postgres_user: str = "autobot"
@@ -34,6 +41,13 @@ class Settings(BaseSettings):
     def postgres_dsn(self) -> str:
         return (
             f"postgresql://{self.postgres_user}:{self.postgres_password}"
+            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        )
+
+    @property
+    def sqlalchemy_database_url(self) -> str:
+        return (
+            f"postgresql+psycopg://{self.postgres_user}:{self.postgres_password}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
 

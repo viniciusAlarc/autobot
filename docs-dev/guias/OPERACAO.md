@@ -10,8 +10,8 @@
 
 | Lado | Pasta | Comando | Porta |
 |------|-------|---------|-------|
-| back | /home/vinicius/Documents/Projetos-pessoais/autobot | docker compose up backend postgres redis | 8000 |
-| front | /home/vinicius/Documents/Projetos-pessoais/autobot | docker compose up frontend | 5173 |
+| back | `.` | `docker compose up backend postgres redis` | 8000 |
+| front | `.` | `docker compose up frontend` | 5173 |
 
 ## Pré-requisitos
 
@@ -32,7 +32,7 @@ cd /home/vinicius/Documents/Projetos-pessoais/autobot && docker compose up --bui
 
 ```bash
 docker compose -f /home/vinicius/Documents/Projetos-pessoais/autobot/docker-compose.yml ps
-lsof -nP -iTCP -sTCP:LISTEN | grep -E ':(8000|5173|5432|6379) '
+lsof -nP -iTCP -sTCP:LISTEN | grep -E ':(8000|5173|5433|6379) '
 ```
 
 ## Desligar e subir de novo
@@ -42,6 +42,22 @@ cd /home/vinicius/Documents/Projetos-pessoais/autobot && docker compose down && 
 ```
 
 > Atenção (G3): **nunca** rodar `docker compose down -v` sem confirmação explícita — a flag `-v` apaga os volumes do PostgreSQL e do Redis.
+
+## Rodar migrations e testes
+
+```bash
+# Construir/atualizar a imagem do computador sandbox dos bots (Fase 2)
+docker build -t autobot-sandbox:latest /home/vinicius/Documents/Projetos-pessoais/autobot/sandbox
+
+# Aplicar migrations do Alembic no PostgreSQL local (sempre com confirmação G3)
+docker compose -f /home/vinicius/Documents/Projetos-pessoais/autobot/docker-compose.yml exec -T backend alembic upgrade head
+
+# Rodar suíte de testes do backend
+docker compose -f /home/vinicius/Documents/Projetos-pessoais/autobot/docker-compose.yml exec -T backend pytest -v
+
+# Validar build e TypeScript do frontend
+docker compose -f /home/vinicius/Documents/Projetos-pessoais/autobot/docker-compose.yml exec -T frontend npm run build
+```
 
 ## Quando alguma coisa não sobe
 
