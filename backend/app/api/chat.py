@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
-from app.db.models import Bot, ExecutionRun, Message, Room, RoomParticipant, ToolApproval
+from app.db.models import Bot, ExecutionRun, McpConnector, Message, Room, RoomParticipant, ToolApproval
 from app.db.session import get_db
 from app.services.cost_guard import (
     BudgetExceededError,
@@ -25,6 +25,12 @@ from app.services.execution_state import (
     get_execution_coordinator,
 )
 from app.services.gemini_gateway import ChatTurn, ModelGateway, get_model_gateway
+from app.services.mcp_client import (
+    McpClientProtocol,
+    build_connector_headers,
+    get_mcp_client,
+    load_bot_mcp_tools,
+)
 from app.services.memory_service import build_system_instruction, search_memories
 from app.services.mentions import find_participant_by_name, resolve_target_bots
 from app.services.permissions import (
@@ -135,6 +141,7 @@ async def _execute_bot_turn(
     sandbox: SandboxController,
     coordinator: ExecutionCoordinator,
     settings: Settings,
+    mcp_client: McpClientProtocol,
     scoped_workspace: str,
     room: Room,
     bot: Bot,
@@ -267,6 +274,22 @@ async def _execute_bot_turn(
     interaction_id: str | None = None if is_group else room.last_interaction_id
     delegations_used = 0
     bots_by_id = {p.id: p for p in participants}
+    mcp_tools = await load_bot_mcp_tools(db, scoped_workspace, bot.id)
+    mcp_by_name = {t.qualified_name: t for t in mcp_tools}
+
+    async def _invoke_tool(name: str, args: dict[str, object]) -> dict[str, object]:
+        if name in mcp_by_name:
+            tool_ref = mcp_by_name[name]
+            conn_stmt = select(McpConnector).where(
+                McpConnector.id == tool_ref.connector_id,
+                McpConnector.workspace_id == scoped_workspace,
+            )
+            connector = (await db.execute(conn_stmt)).scalar_one_or_none()
+            if connector is None or not connector.enabled:
+                return {"ok": False, "error": f"Conector MCP '{tool_ref.connector_name}' indisponível."}
+            headers = await build_connector_headers(db, settings, scoped_workspace, connector)
+            return await mcp_client.call_tool(connector.endpoint_url, headers, tool_ref.raw_name, dict(args))
+        return await sandbox.exec_tool(bot.id, name, dict(args))
 
     async def _exec_tool(name: str, args: dict[str, object]) -> dict[str, object]:
         nonlocal delegations_used
@@ -328,6 +351,7 @@ async def _execute_bot_turn(
                 sandbox=sandbox,
                 coordinator=coordinator,
                 settings=settings,
+                mcp_client=mcp_client,
                 scoped_workspace=scoped_workspace,
                 room=room,
                 bot=target_bot,
@@ -400,7 +424,7 @@ async def _execute_bot_turn(
                 detail=f"Executada automaticamente ({policy.value}).",
                 actor="bot",
             )
-            return await sandbox.exec_tool(bot.id, name, dict(args))
+            return await _invoke_tool(name, dict(args))
 
         # verdict == "ask_approval": pausa em WAITING_APPROVAL até decisão no chat
         approval = ToolApproval(
@@ -550,6 +574,8 @@ async def _execute_bot_turn(
             sig = inspect.signature(gateway.run_agent_turn)
             if "allow_delegation" in sig.parameters:
                 run_kwargs["allow_delegation"] = allow_delegation
+            if "mcp_tools" in sig.parameters:
+                run_kwargs["mcp_tools"] = mcp_tools
             event_stream = gateway.run_agent_turn(**run_kwargs)
         else:
             event_stream = gateway.stream_chat(
@@ -707,6 +733,7 @@ async def room_chat_ws(
     gateway: ModelGateway = Depends(get_model_gateway),
     sandbox: SandboxController = Depends(get_sandbox_controller),
     coordinator: ExecutionCoordinator = Depends(get_execution_coordinator),
+    mcp_client: McpClientProtocol = Depends(get_mcp_client),
     settings: Settings = Depends(get_settings),
 ) -> None:
     """Canal WebSocket de chat: suporta sala direta (1 bot) e sala em grupo (@menção + Chief of Staff)."""
@@ -784,6 +811,7 @@ async def room_chat_ws(
                     sandbox=sandbox,
                     coordinator=coordinator,
                     settings=settings,
+                    mcp_client=mcp_client,
                     scoped_workspace=scoped_workspace,
                     room=room,
                     bot=direct_bot,
@@ -884,6 +912,7 @@ async def room_chat_ws(
                     sandbox=sandbox,
                     coordinator=coordinator,
                     settings=settings,
+                    mcp_client=mcp_client,
                     scoped_workspace=scoped_workspace,
                     room=room,
                     bot=target_bot,

@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchBotAuditLogs, fetchBotPermissions, updateBotPermission } from "../api";
-import type { AuditLogItem, Bot, ToolPermission, ToolPolicy } from "../types";
+import {
+  fetchBotAuditLogs,
+  fetchBotMcpConnectors,
+  fetchBotPermissions,
+  fetchMcpConnectors,
+  setBotMcpConnectors,
+  updateBotPermission,
+} from "../api";
+import type { AuditLogItem, Bot, McpConnector, ToolPermission, ToolPolicy } from "../types";
 
 interface PermissionsPanelProps {
   bot: Bot;
@@ -22,27 +29,49 @@ const AUDIT_LABELS: Record<string, string> = {
   approval_denied: "Negado",
   takeover_started: "Controle assumido",
   takeover_released: "Devolvido ao bot",
+  bot_delegated: "Subtarefa delegada",
+  approval_skipped_headless: "Bloqueado em rotina (sem humano)",
 };
 
 export function PermissionsPanel({ bot }: PermissionsPanelProps) {
   const [permissions, setPermissions] = useState<ToolPermission[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
+  const [allConnectors, setAllConnectors] = useState<McpConnector[]>([]);
+  const [linkedConnectorIds, setLinkedConnectorIds] = useState<string[]>([]);
   const [savingTool, setSavingTool] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
-      const [perms, logs] = await Promise.all([
+      const [perms, logs, connectors, linked] = await Promise.all([
         fetchBotPermissions(bot.id),
         fetchBotAuditLogs(bot.id),
+        fetchMcpConnectors(),
+        fetchBotMcpConnectors(bot.id),
       ]);
       setPermissions(perms);
       setAuditLogs(logs);
+      setAllConnectors(connectors);
+      setLinkedConnectorIds(linked);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao carregar permissões.");
     }
   }, [bot.id]);
+
+  async function handleToggleConnector(connectorId: string) {
+    const next = linkedConnectorIds.includes(connectorId)
+      ? linkedConnectorIds.filter((id) => id !== connectorId)
+      : [...linkedConnectorIds, connectorId];
+    try {
+      await setBotMcpConnectors(bot.id, next);
+      setLinkedConnectorIds(next);
+      const perms = await fetchBotPermissions(bot.id);
+      setPermissions(perms);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao vincular conector MCP.");
+    }
+  }
 
   useEffect(() => {
     void loadData();
@@ -67,6 +96,34 @@ export function PermissionsPanel({ bot }: PermissionsPanelProps) {
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto p-4 space-y-5">
+      {allConnectors.length > 0 && (
+        <div className="border-b border-zinc-800 pb-4">
+          <p className="text-xs font-medium text-zinc-200">Conectores MCP vinculados</p>
+          <div className="mt-2 space-y-1.5">
+            {allConnectors.map((conn) => {
+              const checked = linkedConnectorIds.includes(conn.id);
+              return (
+                <label
+                  key={conn.id}
+                  className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 px-2.5 py-2 text-xs"
+                >
+                  <span className="flex items-center gap-2 text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => void handleToggleConnector(conn.id)}
+                      className="rounded border-zinc-700 bg-zinc-950"
+                    />
+                    <span>{conn.name}</span>
+                  </span>
+                  <span className="text-[10px] text-zinc-500">{conn.tools.length} ferr.</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div>
         <div className="flex items-center justify-between">
           <p className="text-xs font-medium text-zinc-200">Regras por ferramenta</p>

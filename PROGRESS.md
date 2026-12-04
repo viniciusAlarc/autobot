@@ -3,6 +3,19 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui,
 > na mesma resposta que a produziu. Mais recente no topo.
 
+## 2026-12-02 — Fase 5: rotinas (`cron` & webhooks), conectores MCP e cofre criptografado (aguardando migration)
+
+**O que mudou:** Implementada a Fase 5 (rotinas agendadas/webhooks, cliente MCP nativo e cofre criptografado no Postgres):
+- Modelos e migration `0004_phase5` (`vault_secrets`, `routines`, `mcp_connectors`, `bot_mcp_connectors`, todos indexados por `workspace_id` — G9).
+- Cofre criptografado com Fernet (`cryptography`) em `backend/app/services/vault.py` e `backend/app/api/vault.py` (nunca expõe segredos em texto puro na API, logs ou prompts — G13).
+- Parser `cron` de 5 campos (`backend/app/services/cron_utils.py`), executor de rotinas em thread isolada (`Room kind="routine"`) com bloqueio automático de `ask_approval` em modo headless (`approval_skipped_headless`), scheduler assíncrono em background no `lifespan` com trava no Redis (`backend/app/services/routine_runner.py`) e API `/api/routines` + `POST /api/webhooks/{token}` (`backend/app/api/routines.py`).
+- Cliente MCP nativo (JSON-RPC 2.0 sobre Streamable HTTP) em `backend/app/services/mcp_client.py` e `backend/app/api/mcp.py`, integrado ao `GeminiGateway`, ao chat WebSocket e à camada de permissões da Fase 3 (`backend/app/services/permissions.py` e `backend/app/api/permissions.py`).
+- Frontend atualizado com modal **"Rotinas, conectores MCP e cofre"** (`IntegrationsModal.tsx`) e vínculo de conectores MCP diretamente na aba **"Permissões"** (`PermissionsPanel.tsx`).
+**Arquivos:** `.env.example`, `backend/pyproject.toml`, `backend/app/core/config.py`, `backend/app/db/models.py`, `backend/alembic/versions/0004_phase5.py`, `backend/app/schemas/phase5.py`, `backend/app/services/vault.py`, `backend/app/services/cron_utils.py`, `backend/app/services/mcp_client.py`, `backend/app/services/routine_runner.py`, `backend/app/services/permissions.py`, `backend/app/services/gemini_gateway.py`, `backend/app/api/vault.py`, `backend/app/api/routines.py`, `backend/app/api/mcp.py`, `backend/app/api/permissions.py`, `backend/app/api/chat.py`, `backend/app/main.py`, `backend/tests/test_phase5.py`, `frontend/src/types.ts`, `frontend/src/api.ts`, `frontend/src/components/IntegrationsModal.tsx`, `frontend/src/components/PermissionsPanel.tsx`, `frontend/src/App.tsx`.
+**Testes:** `py_compile` sem erros; `docker compose exec -T frontend npm run build` (**0 erros**); aguardando confirmação (G3) para aplicar `alembic upgrade head` (`0004_phase5`) e rodar `pytest -v`.
+**Aberto:** Aplicar migration `0004_phase5`, rodar `pytest -v` e validar visualmente a Fase 5 em `http://localhost:5173`.
+Falta conferir na vila.
+
 ## 2026-12-02 — Estruturação do repositório (padrão gestao-financeira / IA)
 
 **O que mudou:** Alinhada a estrutura de governança e documentação do Autobot ao padrão do repositório `gestao-financeira` e do `~/Documents/IA/instalar-projeto.sh`:

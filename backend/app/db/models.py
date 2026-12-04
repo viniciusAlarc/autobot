@@ -313,3 +313,113 @@ class AuditLog(Base):
     detail: Mapped[str] = mapped_column(Text, nullable=False, default="")
     actor: Mapped[str] = mapped_column(String(32), nullable=False, default="system")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow, index=True)
+
+
+class VaultSecret(Base):
+    """Segredo criptografado no Postgres (G13: nunca exposto em logs, prompts ou API)."""
+
+    __tablename__ = "vault_secrets"
+    __table_args__ = (UniqueConstraint("workspace_id", "name", name="uq_vault_secrets_ws_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True, default="default")
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str] = mapped_column(String(240), nullable=False, default="")
+    encrypted_value: Mapped[str] = mapped_column(Text, nullable=False)
+    hint: Mapped[str] = mapped_column(String(64), nullable=False, default="****")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        onupdate=_utcnow,
+    )
+
+
+class Routine(Base):
+    """Rotina autônoma disparada por agendamento cron ou webhook em thread isolada (Fase 5)."""
+
+    __tablename__ = "routines"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True, default="default")
+    bot_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("bots.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    trigger_type: Mapped[str] = mapped_column(String(24), nullable=False, default="cron")
+    cron_expr: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    webhook_token: Mapped[str | None] = mapped_column(String(96), nullable=True, unique=True, index=True)
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_room_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("rooms.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        onupdate=_utcnow,
+    )
+
+
+class McpConnector(Base):
+    """Servidor MCP externo (Streamable HTTP JSON-RPC 2.0) com credencial opcional no cofre."""
+
+    __tablename__ = "mcp_connectors"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True, default="default")
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    endpoint_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    auth_header: Mapped[str] = mapped_column(String(80), nullable=False, default="Authorization")
+    auth_prefix: Mapped[str] = mapped_column(String(40), nullable=False, default="Bearer ")
+    secret_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("vault_secrets.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    tools_cache: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        onupdate=_utcnow,
+    )
+
+
+class BotMcpConnector(Base):
+    """Vínculo entre um bot e um conector MCP habilitado para ele."""
+
+    __tablename__ = "bot_mcp_connectors"
+    __table_args__ = (UniqueConstraint("bot_id", "connector_id", name="uq_bot_mcp_connectors_bot_conn"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True, default="default")
+    bot_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("bots.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    connector_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("mcp_connectors.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)

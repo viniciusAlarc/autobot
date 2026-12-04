@@ -24,6 +24,7 @@ from app.services.execution_state import (
     InvalidStateTransitionError,
     get_execution_coordinator,
 )
+from app.services.mcp_client import load_bot_mcp_tools
 from app.services.permissions import (
     TOOL_CATALOG_MAP,
     ToolPolicy,
@@ -64,18 +65,30 @@ async def update_bot_permission(
 ) -> dict[str, object]:
     await _get_bot_or_404(db, workspace_id, bot_id)
     catalog_item = TOOL_CATALOG_MAP.get(tool_name)
-    if catalog_item is None:
+    if catalog_item is not None:
+        row = await set_bot_tool_policy(db, workspace_id, bot_id, tool_name, ToolPolicy(payload.policy))
+        return {
+            "tool_name": catalog_item.name,
+            "category": catalog_item.category,
+            "description": catalog_item.description,
+            "policy": row.policy,
+            "auto_review_safe": catalog_item.auto_review_safe,
+        }
+
+    mcp_tools = await load_bot_mcp_tools(db, workspace_id, bot_id)
+    mcp_match = next((t for t in mcp_tools if t.qualified_name == tool_name), None)
+    if mcp_match is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Ferramenta desconhecida: {tool_name}.",
         )
     row = await set_bot_tool_policy(db, workspace_id, bot_id, tool_name, ToolPolicy(payload.policy))
     return {
-        "tool_name": catalog_item.name,
-        "category": catalog_item.category,
-        "description": catalog_item.description,
+        "tool_name": mcp_match.qualified_name,
+        "category": f"MCP · {mcp_match.connector_name}",
+        "description": mcp_match.description or mcp_match.raw_name,
         "policy": row.policy,
-        "auto_review_safe": catalog_item.auto_review_safe,
+        "auto_review_safe": False,
     }
 
 

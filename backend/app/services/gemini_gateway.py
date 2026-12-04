@@ -201,11 +201,51 @@ def _delegation_tool_declaration() -> types.FunctionDeclaration:
     )
 
 
+def _mcp_tool_declarations(mcp_tools: list[Any]) -> list[types.FunctionDeclaration]:
+    """Converte ferramentas MCP descobertas em FunctionDeclarations para o Gemini."""
+    decls: list[types.FunctionDeclaration] = []
+    for tool in mcp_tools:
+        raw_schema = getattr(tool, "input_schema", None) or {}
+        props: dict[str, types.Schema] = {}
+        raw_props = raw_schema.get("properties", {}) if isinstance(raw_schema, dict) else {}
+        if isinstance(raw_props, dict):
+            for key, meta in raw_props.items():
+                if not isinstance(meta, dict):
+                    continue
+                t_name = str(meta.get("type", "string")).lower()
+                g_type = {
+                    "integer": types.Type.INTEGER,
+                    "number": types.Type.NUMBER,
+                    "boolean": types.Type.BOOLEAN,
+                    "array": types.Type.ARRAY,
+                    "object": types.Type.OBJECT,
+                }.get(t_name, types.Type.STRING)
+                props[str(key)] = types.Schema(
+                    type=g_type,
+                    description=str(meta.get("description", "") or ""),
+                )
+        required = raw_schema.get("required", []) if isinstance(raw_schema, dict) else []
+        decls.append(
+            types.FunctionDeclaration(
+                name=str(getattr(tool, "qualified_name")),
+                description=f"[MCP {getattr(tool, 'connector_name', '')}] {getattr(tool, 'description', '')}",
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties=props,
+                    required=[str(r) for r in required] if isinstance(required, list) else [],
+                ),
+            )
+        )
+    return decls
+
+
 def _summarize_tool_result(result: dict[str, Any]) -> str:
     if "error" in result:
         return str(result["error"])[:240]
     if "delegated_bot" in result:
         return f"delegado para {result['delegated_bot']}"
+    if "mcp_result" in result:
+        return "ferramenta MCP executada"
     if "exit_code" in result:
         out = str(result.get("stdout", "")).strip()
         err = str(result.get("stderr", "")).strip()
@@ -316,6 +356,7 @@ class GeminiGateway:
         max_steps: int = 10,
         previous_interaction_id: str | None = None,
         allow_delegation: bool = False,
+        mcp_tools: list[Any] | None = None,
     ) -> AsyncIterator[StreamEvent]:
         """Executa um turno com acesso às ferramentas do sandbox (terminal, arquivos e Computer Use)."""
         client = self._build_client()
@@ -330,6 +371,8 @@ class GeminiGateway:
         declarations = list(_sandbox_tool_declarations().function_declarations or [])
         if allow_delegation:
             declarations.append(_delegation_tool_declaration())
+        if mcp_tools:
+            declarations.extend(_mcp_tool_declarations(mcp_tools))
 
         config = types.GenerateContentConfig(
             system_instruction=(system_instruction or "") + tool_hint,

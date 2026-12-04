@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import AuditLog, BotToolPermission
+from app.services.mcp_client import load_bot_mcp_tools
 
 
 class ToolPolicy(StrEnum):
@@ -91,6 +92,19 @@ async def get_bot_tool_policies(
                 "description": item.description,
                 "policy": policy,
                 "auto_review_safe": item.auto_review_safe,
+            }
+        )
+
+    mcp_tools = await load_bot_mcp_tools(db, workspace_id, bot_id)
+    for mcp_tool in mcp_tools:
+        policy = saved_map.get(mcp_tool.qualified_name, DEFAULT_TOOL_POLICY.value)
+        result.append(
+            {
+                "tool_name": mcp_tool.qualified_name,
+                "category": f"MCP · {mcp_tool.connector_name}",
+                "description": mcp_tool.description or mcp_tool.raw_name,
+                "policy": policy,
+                "auto_review_safe": False,
             }
         )
     return result

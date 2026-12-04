@@ -22,6 +22,7 @@ import {
 } from "./api";
 import { BotFormModal } from "./components/BotFormModal";
 import { GroupRoomModal } from "./components/GroupRoomModal";
+import { IntegrationsModal } from "./components/IntegrationsModal";
 import { MemoryPanel } from "./components/MemoryPanel";
 import { PermissionsPanel } from "./components/PermissionsPanel";
 import { SandboxPanel } from "./components/SandboxPanel";
@@ -83,6 +84,7 @@ export default function App() {
   const [editingBot, setEditingBot] = useState<Bot | null>(null);
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [editingGroupRoom, setEditingGroupRoom] = useState<GroupRoom | null>(null);
+  const [showIntegrationsModal, setShowIntegrationsModal] = useState(false);
   const [rightTab, setRightTab] = useState<"sandbox" | "permissions" | "memory" | null>("sandbox");
   const [showHealthModal, setShowHealthModal] = useState(false);
 
@@ -437,7 +439,7 @@ export default function App() {
         <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3.5">
           <div>
             <h1 className="text-base font-semibold tracking-tight text-zinc-50">Autobot</h1>
-            <p className="text-[11px] text-zinc-500">Fase 4 · Salas multi-bot</p>
+            <p className="text-[11px] text-zinc-500">Fase 5 · Rotinas e MCP</p>
           </div>
           <button
             type="button"
@@ -453,27 +455,36 @@ export default function App() {
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 p-3">
+        <div className="space-y-2 p-3">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setEditingBot(null);
+                setShowBotModal(true);
+              }}
+              className="rounded-lg bg-zinc-100 px-2.5 py-2 text-xs font-medium text-zinc-950 transition hover:bg-white"
+            >
+              Criar bot
+            </button>
+            <button
+              type="button"
+              disabled={bots.length === 0}
+              onClick={() => {
+                setEditingGroupRoom(null);
+                setShowGroupModal(true);
+              }}
+              className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-40"
+            >
+              Nova sala
+            </button>
+          </div>
           <button
             type="button"
-            onClick={() => {
-              setEditingBot(null);
-              setShowBotModal(true);
-            }}
-            className="rounded-lg bg-zinc-100 px-2.5 py-2 text-xs font-medium text-zinc-950 transition hover:bg-white"
+            onClick={() => setShowIntegrationsModal(true)}
+            className="w-full rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
           >
-            Criar bot
-          </button>
-          <button
-            type="button"
-            disabled={bots.length === 0}
-            onClick={() => {
-              setEditingGroupRoom(null);
-              setShowGroupModal(true);
-            }}
-            className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-40"
-          >
-            Nova sala
+            Rotinas, MCP e cofre
           </button>
         </div>
 
@@ -1099,6 +1110,20 @@ export default function App() {
           }}
           onSave={handleSaveGroupRoom}
           onDelete={editingGroupRoom ? handleDeleteGroupRoom : undefined}
+        />
+      )}
+
+      {/* Modal rotinas, conectores MCP e cofre */}
+      {showIntegrationsModal && (
+        <IntegrationsModal
+          bots={bots}
+          onClose={() => setShowIntegrationsModal(false)}
+          onRoutineRan={() => {
+            void refreshUsage();
+            if (selectedBotId) {
+              void fetchBotRooms(selectedBotId).then(setRooms).catch(() => {});
+            }
+          }}
         />
       )}
 

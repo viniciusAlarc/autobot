@@ -6,15 +6,21 @@ import type {
   GroupRoom,
   GroupRoomPayload,
   HealthResponse,
+  McpConnector,
+  McpConnectorPayload,
   MemoryItem,
   ModelOption,
   Room,
+  Routine,
+  RoutinePayload,
+  RoutineRunResult,
   SandboxStatus,
   TakeoverState,
   ToolApproval,
   ToolPermission,
   ToolPolicy,
   UsageSummary,
+  VaultSecret,
 } from "./types";
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -222,5 +228,93 @@ export function updateGroupRoom(
 export function deleteGroupRoom(roomId: string): Promise<void> {
   return requestJson<void>(`/api/rooms/${roomId}`, {
     method: "DELETE",
+  });
+}
+
+export function fetchVaultSecrets(): Promise<VaultSecret[]> {
+  return requestJson<VaultSecret[]>("/api/vault/secrets");
+}
+
+export function createVaultSecret(payload: {
+  name: string;
+  value: string;
+  description?: string;
+}): Promise<VaultSecret> {
+  return requestJson<VaultSecret>("/api/vault/secrets", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteVaultSecret(secretId: string): Promise<void> {
+  return requestJson<void>(`/api/vault/secrets/${secretId}`, {
+    method: "DELETE",
+  });
+}
+
+export function fetchRoutines(): Promise<Routine[]> {
+  return requestJson<Routine[]>("/api/routines");
+}
+
+export function createRoutine(payload: RoutinePayload): Promise<Routine> {
+  return requestJson<Routine>("/api/routines", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateRoutine(
+  routineId: string,
+  payload: Partial<{ name: string; cron_expr: string; prompt: string; enabled: boolean }>
+): Promise<Routine> {
+  return requestJson<Routine>(`/api/routines/${routineId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteRoutine(routineId: string): Promise<void> {
+  return requestJson<void>(`/api/routines/${routineId}`, {
+    method: "DELETE",
+  });
+}
+
+export function runRoutineNow(routineId: string): Promise<RoutineRunResult> {
+  return requestJson<RoutineRunResult>(`/api/routines/${routineId}/run`, {
+    method: "POST",
+  });
+}
+
+export function fetchMcpConnectors(): Promise<McpConnector[]> {
+  return requestJson<McpConnector[]>("/api/mcp/connectors");
+}
+
+export function createMcpConnector(payload: McpConnectorPayload): Promise<McpConnector> {
+  return requestJson<McpConnector>("/api/mcp/connectors", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteMcpConnector(connectorId: string): Promise<void> {
+  return requestJson<void>(`/api/mcp/connectors/${connectorId}`, {
+    method: "DELETE",
+  });
+}
+
+export function syncMcpConnector(connectorId: string): Promise<McpConnector> {
+  return requestJson<McpConnector>(`/api/mcp/connectors/${connectorId}/sync`, {
+    method: "POST",
+  });
+}
+
+export function fetchBotMcpConnectors(botId: string): Promise<string[]> {
+  return requestJson<string[]>(`/api/bots/${botId}/mcp-connectors`);
+}
+
+export function setBotMcpConnectors(botId: string, connectorIds: string[]): Promise<string[]> {
+  return requestJson<string[]>(`/api/bots/${botId}/mcp-connectors`, {
+    method: "PUT",
+    body: JSON.stringify({ connector_ids: connectorIds }),
   });
 }

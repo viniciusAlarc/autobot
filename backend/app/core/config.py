@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     sandbox_network: str = "autobot_net"
     sandbox_mem_limit: str = "1536m"
 
+    vault_key: str = ""
+    routine_poll_interval_seconds: int = 30
+    enable_routine_scheduler: bool = True
+
     postgres_db: str = "autobot"
     postgres_user: str = "autobot"
     postgres_password: str = "autobot_dev_password"
